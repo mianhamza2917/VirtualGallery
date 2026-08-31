@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VirtualGallery - 3D Art Gallery</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}body{overflow:hidden;background:#000;color:#fff;font-family:'Segoe UI',sans-serif}
+canvas{display:block}#info{position:fixed;top:1rem;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.7);padding:0.5rem 1.5rem;border-radius:20px;z-index:10;font-size:0.9rem;color:#94a3b8}
+#title{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;z-index:5;opacity:0;transition:opacity 0.5s}
+#title h1{font-size:2rem;font-weight:300}#title p{color:#94a3b8;margin-top:0.5rem}
+</style>
+</head>
+<body>
+<div id="info">Walk through the gallery • Use WASD or arrow keys to move • Mouse to look</div>
+<div id="title"><h1></h1><p></p></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const scene=new THREE.Scene();scene.fog=new THREE.Fog(0x0a0a0a,5,25);
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,0.1,100);camera.position.set(0,1.6,5);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.AmbientLight(0x202020,3));
+const artworks=[
+    {title:"Abstract Blue",desc:"Oil on canvas, 2024",color:0x3b82f6},
+    {title:"Purple Dreams",desc:"Digital art, 2024",color:0x8b5cf6},
+    {title:"Ocean Depths",desc:"Acrylic, 2023",color:0x06b6d4},
+    {title:"Forest Light",desc:"Mixed media, 2024",color:0x22c55e},
+    {title:"Sunset Glow",desc:"Photography, 2023",color:0xf59e0b},
+    {title:"Rose Garden",desc:"Watercolor, 2024",color:0xec4899},
+];
+
+// Gallery room
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(20,20),new THREE.MeshPhongMaterial({color:0x1a1a1a}));
+floor.rotation.x=-Math.PI/2;scene.add(floor);
+const ceiling=new THREE.Mesh(new THREE.PlaneGeometry(20,20),new THREE.MeshPhongMaterial({color:0x0a0a0a}));
+ceiling.rotation.x=Math.PI/2;ceiling.position.y=4;scene.add(ceiling);
+// Walls
+const wallMat=new THREE.MeshPhongMaterial({color:0x151515});
+const walls=[
+    [new THREE.Mesh(new THREE.PlaneGeometry(20,4),wallMat),{x:0,y:2,z:-10}],
+    [new THREE.Mesh(new THREE.PlaneGeometry(20,4),wallMat),{x:0,y:2,z:10,ry:Math.PI}],
+    [new THREE.Mesh(new THREE.PlaneGeometry(20,4),wallMat),{x:-10,y:2,z:0,ry:Math.PI/2}],
+    [new THREE.Mesh(new THREE.PlaneGeometry(20,4),wallMat),{x:10,y:2,z:0,ry:-Math.PI/2}],
+];
+walls.forEach(([w,p])=>{w.position.set(p.x,p.y,p.z);if(p.ry)w.rotation.y=p.ry;scene.add(w)});
+
+// Artwork frames on walls
+const positions=[{x:-4,y:2,z:-9.9},{x:0,y:2,z:-9.9},{x:4,y:2,z:-9.9},{x:-4,y:2,z:9.9,ry:Math.PI},{x:0,y:2,z:9.9,ry:Math.PI},{x:4,y:2,z:9.9,ry:Math.PI}];
+artworks.forEach((art,i)=>{
+    const frame=new THREE.Mesh(new THREE.BoxGeometry(2.5,2,0.1),new THREE.MeshPhongMaterial({color:0x333333}));
+    frame.position.set(positions[i].x,positions[i].y,positions[i].z);if(positions[i].ry)frame.rotation.y=positions[i].ry;scene.add(frame);
+    const canvas=new THREE.Mesh(new THREE.PlaneGeometry(2.2,1.7),new THREE.MeshBasicMaterial({color:art.color}));
+    canvas.position.set(positions[i].x,positions[i].y,positions[i].z+(positions[i].ry?0.06:0.06));if(positions[i].ry)canvas.rotation.y=positions[i].ry;scene.add(canvas);
+    // Spotlight on each artwork
+    const spot=new THREE.SpotLight(0xffffff,1.5,8,Math.PI/6,0.5);spot.position.set(positions[i].x,4,positions[i].z+(positions[i].ry?-1:1));spot.target=canvas;scene.add(spot);scene.add(spot.target);
+});
+
+// Movement controls
+const keys={};document.addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);document.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+let mouseX=0,mouseY=0;
+document.addEventListener('mousemove',e=>{mouseX=(e.clientX/innerWidth-0.5)*Math.PI;mouseY=(e.clientY/innerHeight-0.5)*0.5});
+
+function animate(){
+    requestAnimationFrame(animate);
+    const speed=0.05;
+    camera.rotation.y=mouseX;camera.rotation.x=mouseY;
+    const dir=new THREE.Vector3();camera.getWorldDirection(dir);dir.y=0;dir.normalize();
+    const right=new THREE.Vector3();right.crossVectors(dir,camera.up).normalize();
+    if(keys['w']||keys['arrowup'])camera.position.addScaledVector(dir,speed);
+    if(keys['s']||keys['arrowdown'])camera.position.addScaledVector(dir,-speed);
+    if(keys['a']||keys['arrowleft'])camera.position.addScaledVector(right,-speed);
+    if(keys['d']||keys['arrowright'])camera.position.addScaledVector(right,speed);
+    camera.position.x=Math.max(-9,Math.min(9,camera.position.x));camera.position.z=Math.max(-9,Math.min(9,camera.position.z));camera.position.y=1.6;
+    // Show nearest artwork title
+    let nearest=null,minDist=Infinity;
+    artworks.forEach((art,i)=>{const d=camera.position.distanceTo(new THREE.Vector3(positions[i].x,positions[i].y,positions[i].z));if(d<minDist){minDist=d;nearest=art}});
+    const titleEl=document.getElementById('title');
+    if(nearest&&minDist<3){titleEl.querySelector('h1').textContent=nearest.title;titleEl.querySelector('p').textContent=nearest.desc;titleEl.style.opacity=1}
+    else titleEl.style.opacity=0;
+    renderer.render(scene,camera);
+}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body>
+</html>
